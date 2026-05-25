@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nuestros 6 Meses - Jeim & Kai</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; }
+        #webgl-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        
+        /* Portada Inicial */
+        #portada { position: absolute; z-index: 10; width: 100%; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(0, 0, 0, 0.9); transition: opacity 1s ease; }
+        #portada h1 { color: #ffffff; font-size: 3rem; letter-spacing: 4px; margin-bottom: 25px; }
+        .btn-viaje { padding: 15px 35px; font-size: 1.1rem; color: #ffffff; background: transparent; border: 2px solid #ffffff; border-radius: 30px; cursor: pointer; text-transform: uppercase; letter-spacing: 2px; transition: all 0.4s ease; }
+        .btn-viaje:hover { background: #ffffff; color: #000000; box-shadow: 0 0 30px #ffffff; }
+        
+        /* Etiquetas flotantes del mouse */
+        #etiqueta-estrella { position: absolute; z-index: 5; background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.2); color: white; padding: 10px 18px; border-radius: 25px; font-size: 0.95rem; letter-spacing: 1.2px; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; transform: translate(-50%, -140%); }
+        
+        /* Interfaz de Pregunta */
+        #interfaz-pregunta { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.8s ease; font-family: 'Segoe UI', sans-serif; text-align: center; }
+        
+        /* Pregunta: Color oscuro elegante con un resplandor blanco de fondo */
+        #interfaz-pregunta h2 { color: #1a237e; font-size: 2.8rem; font-weight: bold; letter-spacing: 3px; margin-bottom: 25px; text-shadow: 0 0 15px rgba(255, 255, 255, 1), 0 0 25px rgba(255, 255, 255, 0.9); }
+        
+        /* Botón: Fondo oscuro y borde grueso */
+        .btn-pregunta { padding: 14px 45px; font-size: 1.1rem; color: #ffffff; background: rgba(0,0,0,0.8); border: 2px solid rgba(255, 255, 255, 0.7); border-radius: 25px; cursor: pointer; letter-spacing: 2px; text-transform: uppercase; backdrop-filter: blur(5px); transition: all 0.3s ease; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        .btn-pregunta:hover { background: rgba(255,255,255,0.15); border-color: #ff85a2; color: #ffffff; box-shadow: 0 0 30px rgba(255, 133, 162, 0.7); transform: scale(1.05); }
+
+        /* CAPA DEL FLASH: Transición de salida de 2.5 segundos */
+        #capa-flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #ffffff; z-index: 20; opacity: 0; pointer-events: none; transition: opacity 0.1s ease; }
+
+        .ocultar { opacity: 0; pointer-events: none; }
+
+        #contenedor-imagen-mes {
+    display: none; /* Oculto por defecto */
+    position: absolute; 
+    top: 10%; left: 10%; width: 80%; height: 80%; 
+    z-index: 15; 
+    justify-content: center; align-items: center;
+    opacity: 0; /* Empieza invisible */
+    transition: opacity 1.5s ease-in-out; /* Esta es la clave del desvanecimiento */
+}
+#imagen-mes {
+    max-width: 100%; max-height: 100%; 
+    border: 3px solid white; border-radius: 20px; 
+    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+}
+
+    </style>
+</head>
+<body>
+
+   <div id="contenedor-imagen-mes" onclick="cerrarImagen()">
+    <img id="imagen-mes" src="">
+</div>
+
+    <div id="webgl-container"></div>
+    <div id="etiqueta-estrella"></div>
+    
+    <div id="capa-flash"></div>
+
+    <div id="interfaz-pregunta">
+        <h2 id="texto-pregunta">¿Estás lista?</h2>
+        <button class="btn-pregunta" id="btn-si">Sí</button>
+    </div>
+
+    <section id="portada">
+        <h1>6 Meses Juntos</h1>
+        <button class="btn-viaje" onclick="iniciarViaje()">Empezar tu viaje de recuerdos</button>
+    </section>
+
+    <audio id="musica-ambient" loop preload="auto">
+        <source src="ambiente.mp3" type="audio/mpeg">
+    </audio>
+
+    <audio id="musica-principal" preload="auto"></audio>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        let escena, camara, renderizador;
+        let estaArrastrando = false;
+        let mouseAnteriorX = 0, mouseAnteriorY = 0;
+        let lon = 0, lat = 0;
+        let raycaster, mouse;
+        let estrellasMeses = [];
+        let halosBrillo = []; 
+        let estrellaSeleccionada = null;
+        let estrellaEnFoque = null;
+        let objetivoFOV = 75;
+        let reloj = new THREE.Clock(); 
+
+        let estrellasVisitadas = []; // Guardaremos aquí los IDs de las estrellas vistas
+
+        let enTransicionZoom = false;
+        let posicionObjetivoCamara = new THREE.Vector3();
+
+        const coloresMeses = [0xe57373, 0x87CEEB, 0xab47bc, 0x66bb6a, 0xffa726, 0x26c6da];
+
+        const rutasImagenes = ["foto1.jpg", "foto2.jpg", "foto3.jpg", "foto4.jpg", "foto5.jpg", "foto6.jpg"];
+
+        const interfaz = document.getElementById('interfaz-pregunta');
+
+        const frasesMeses = [
+    "¿Estás lista para recordar nuestro primer mes?",
+    "¿Lista para revivir nuestro momento en paris?",
+    "¿Te acuerdas de los vicios?",
+    "¿La gran noche?",
+    "¿Hace poco y bonito?",
+    "¿La victoria de nuestro amor?"
+];
+
+        const maxFugaces = 8; 
+        let listaFugaces = [];
+
+        const playlistPrincipales = ["musica1.mp3", "musica2.mp3"];
+        let indiceCancionActual = 0;
+
+        const textosMeses = [
+            "Primer Mes: El Comienzo de Nuestra Historia",
+            "Segundo Mes: Nuestra Sintonía Única",
+            "Tercer Mes: La Confianza Infinita",
+            "Cuarto Mes: Compartiendo Sueños Juntos",
+            "Quinto Mes: Aprendiendo mas y mas ",
+            "Sexto Mes: La Victoria de Nuestro Amor"
+        ];
+
+        function generarTexturaCircular() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32; canvas.height = 32;
+            const ctx = canvas.getContext('2d');
+            const gradiente = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            gradiente.addColorStop(0, 'rgba(255,255,255,1)');
+            gradiente.addColorStop(0.3, 'rgba(255,255,255,0.8)');
+            gradiente.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gradiente; ctx.fillRect(0, 0, 32, 32);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function init3D() {
+            const contenedor = document.getElementById('webgl-container');
+            escena = new THREE.Scene();
+            escena.background = new THREE.Color(0x000000);
+            camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 1100);
+            camara.target = new THREE.Vector3(0, 0, 0);
+
+            renderizador = new THREE.WebGLRenderer({ antialias: true });
+            renderizador.setPixelRatio(window.devicePixelRatio);
+            renderizador.setSize(window.innerWidth, window.innerHeight);
+            contenedor.appendChild(renderizador.domElement);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            const texturaEstrella = generarTexturaCircular();
+            const posicionesFondo = [];
+
+            // Fondo Estelar
+            for (let i = 0; i < 900; i++) {
+                let u = Math.random(), v = Math.random();
+                let theta = u * 2.0 * Math.PI, phi = Math.acos(2.0 * v - 1.0);
+                let r = 550;
+                let x = r * Math.sin(phi) * Math.cos(theta);
+                let y = r * Math.sin(phi) * Math.sin(theta);
+                let z = r * Math.cos(phi);
+                if (y < -350 && Math.sqrt(x*x + z*z) < 130) continue; 
+                if (y > 350 && Math.sqrt(x*x + z*z) < 180) continue;
+                posicionesFondo.push(x, y, z);
+            }
+
+            // Corazón abajo
+            for (let i = 0; i < 300; i++) {
+                let t = (i / 300) * Math.PI * 2;
+                let x = 16 * Math.pow(Math.sin(t), 3);
+                let y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+                let factor = 2.4; 
+                posicionesFondo.push(x * factor, -460, y * factor);
+            }
+
+            // Iniciales J & K
+            const puntosLetrasOriginales = [
+                {x: 50, z: -20}, {x: 40, z: -20}, {x: 30, z: -20}, {x: 20, z: -20}, {x: 10, z: -20},
+                {x: 30, z: -10}, {x: 30, z: 0}, {x: 30, z: 10}, {x: 30, z: 20},
+                {x: 40, z: 25}, {x: 50, z: 20}, {x: 55, z: 10},
+                {x: -5, z: 15}, {x: 5, z: 20}, {x: 12, z: 12}, {x: 5, z: 5}, {x: -5, z: -5}, 
+                {x: -10, z: -13}, {x: -2, z: -20}, {x: 8, z: -15}, {x: 0, z: -10}, {x: 15, z: 20},
+                {x: -20, z: -20}, {x: -20, z: -10}, {x: -20, z: 0}, {x: -20, z: 10}, {x: -20, z: 20},
+                {x: -30, z: -5}, {x: -40, z: -12}, {x: -50, z: -20},
+                {x: -30, z: 5}, {x: -40, z: 12}, {x: -50, z: 20}
+            ];
+
+            puntosLetrasOriginales.forEach(p => {
+                for(let k=0; k<7; k++) { 
+                    posicionesFondo.push((p.x * 2.3) + (Math.random() - 0.5) * 4, 460 + (Math.random() - 0.5) * 6, (p.z * 2.3) + (Math.random() - 0.5) * 4);
+                }
+            });
+
+            const geometriaFondo = new THREE.BufferGeometry();
+            geometriaFondo.setAttribute('position', new THREE.Float32BufferAttribute(posicionesFondo, 3));
+            const matFondo = new THREE.PointsMaterial({ color: 0xffffff, size: 3.5, map: texturaEstrella, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+            escena.add(new THREE.Points(geometriaFondo, matFondo));
+
+            // Constelaciones
+            const matLineasConstelacion = new THREE.LineBasicMaterial({ color: 0x447799, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending });
+            const matNodosNormales = new THREE.PointsMaterial({ color: 0xcceeff, size: 6.0, map: texturaEstrella, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+            const matEstrellaAlfa = new THREE.PointsMaterial({ color: 0xffffff, size: 11.0, map: texturaEstrella, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
+
+            const ptsAries = [new THREE.Vector3(-60, 40, -450), new THREE.Vector3(-20, 50, -450), new THREE.Vector3(40, 55, -450), new THREE.Vector3(100, 30, -450)];
+            escena.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsAries), matLineasConstelacion));
+            escena.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([ptsAries[2]]), matEstrellaAlfa));
+            escena.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([ptsAries[0], ptsAries[1], ptsAries[3]]), matNodosNormales));
+
+            const ptsLeo = [new THREE.Vector3(-120, 10, 450), new THREE.Vector3(-60, 40, 450), new THREE.Vector3(0, 15, 450), new THREE.Vector3(-60, -25, 450), new THREE.Vector3(50, 0, 450), new THREE.Vector3(45, 45, 450), new THREE.Vector3(80, 75, 450), new THREE.Vector3(70, 110, 450), new THREE.Vector3(30, 115, 450), new THREE.Vector3(10, 85, 450)];
+            const indicesLineasLeo = [0,1, 1,2, 2,3, 3,0, 2,5, 5,4, 5,6, 6,7, 7,8, 8,9];
+            const ptsAgrupadosLeo = [];
+            for(let idx of indicesLineasLeo) ptsAgrupadosLeo.push(ptsLeo[idx]);
+            escena.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ptsAgrupadosLeo), matLineasConstelacion));
+            escena.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([ptsLeo[4]]), matEstrellaAlfa));
+            escena.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([ptsLeo[0], ptsLeo[1], ptsLeo[2], ptsLeo[3], ptsLeo[5], ptsLeo[6], ptsLeo[7], ptsLeo[8], ptsLeo[9]]), matNodosNormales));
+
+            // Estrellas Principales (Meses)
+            const estrellaShape = new THREE.Shape();
+            const puntaLarga = 2.8; const centroGrosor = 0.25; const controlCurva = 0.50;  
+            estrellaShape.moveTo(0, puntaLarga); 
+            estrellaShape.quadraticCurveTo(centroGrosor, controlCurva, puntaLarga, 0); 
+            estrellaShape.quadraticCurveTo(centroGrosor, -controlCurva, 0, -puntaLarga);
+            estrellaShape.quadraticCurveTo(-centroGrosor, -controlCurva, -puntaLarga, 0);
+            estrellaShape.quadraticCurveTo(-centroGrosor, controlCurva, 0, puntaLarga);
+
+            const geoEstrellaEstilizada = new THREE.ShapeGeometry(estrellaShape);
+            const matEstrellaCuerpo = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+
+            const posicionesMeses = [
+                new THREE.Vector3(-150, 40, -200), new THREE.Vector3(180, -20, -150),
+                new THREE.Vector3(-80, -60, 220), new THREE.Vector3(200, 80, 100),
+                new THREE.Vector3(-220, 30, 80), new THREE.Vector3(50, -90, -180)
+            ];
+
+            for (let i = 0; i < 6; i++) {
+                const grupoEstrella = new THREE.Group();
+                grupoEstrella.add(new THREE.Mesh(geoEstrellaEstilizada, matEstrellaCuerpo));
+
+                const matHalo = new THREE.MeshBasicMaterial({ color: 0xbbdefb, side: THREE.DoubleSide, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending });
+                const mallaHalo = new THREE.Mesh(geoEstrellaEstilizada, matHalo);
+                mallaHalo.scale.set(1.4, 1.4, 1.4); mallaHalo.position.z = -0.02; 
+                grupoEstrella.add(mallaHalo);
+
+                const matResplandor = new THREE.MeshBasicMaterial({ color: 0x90caf9, side: THREE.DoubleSide, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending });
+                const mallaResplandor = new THREE.Mesh(geoEstrellaEstilizada, matResplandor);
+                mallaResplandor.scale.set(1.8, 1.8, 1.8); mallaResplandor.position.z = -0.04;
+                grupoEstrella.add(mallaResplandor);
+
+                halosBrillo.push({ principal: mallaHalo, base: mallaResplandor });
+                grupoEstrella.position.copy(posicionesMeses[i]);
+                grupoEstrella.userData = { idMes: i };
+
+                escena.add(grupoEstrella);
+                estrellasMeses.push(grupoEstrella);
+            }
+
+            document.addEventListener('mousedown', onMouseDown);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', () => { estaArrastrando = false; });
+            window.addEventListener('resize', onWindowResize);
+
+            configurarControlPlaylist();
+            animate();
+        }
+
+        function onMouseDown(e) {
+            if(document.getElementById('portada').style.display === 'none' && !enTransicionZoom) {
+                estaArrastrando = true;
+                mouseAnteriorX = e.clientX; mouseAnteriorY = e.clientY;
+                if (estrellaSeleccionada) { 
+                    estaArrastrando = false; 
+                    ejecutarEnfoqueEstrella(estrellaSeleccionada); 
+                }
+            }
+        }
+
+        function onMouseMove(e) {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            if (estaArrastrando && !enTransicionZoom) {
+                let deltaX = e.clientX - mouseAnteriorX;
+                let deltaY = e.clientY - mouseAnteriorY;
+                lon -= deltaX * 0.15; lat += deltaY * 0.15;
+                lat = Math.max(-85, Math.min(85, lat));
+                mouseAnteriorX = e.clientX; mouseAnteriorY = e.clientY;
+            }
+
+            if (document.getElementById('portada').style.display === 'none' && !enTransicionZoom) {
+                raycaster.setFromCamera(mouse, camara);
+                const intersecciones = raycaster.intersectObjects(escena.children, true);
+                const divEtiqueta = document.getElementById('etiqueta-estrella');
+
+                let hitoTocado = intersecciones.find(i => i.object.parent && i.object.parent.userData.idMes !== undefined);
+
+                if (hitoTocado) {
+                    estrellaSeleccionada = hitoTocado.object.parent;
+                    const idMes = estrellaSeleccionada.userData.idMes;
+                    estrellaSeleccionada.scale.set(1.15, 1.15, 1.15);
+                    divEtiqueta.style.left = `${e.clientX}px`; divEtiqueta.style.top = `${e.clientY}px`;
+                    divEtiqueta.innerText = textosMeses[idMes]; divEtiqueta.style.opacity = 1;
+                    document.body.style.cursor = 'pointer';
+                } else {
+                    if (estrellaSeleccionada) { estrellaSeleccionada.scale.set(1, 1, 1); estrellaSeleccionada = null; }
+                    divEtiqueta.style.opacity = 0; document.body.style.cursor = 'default';
+                }
+            }
+        }
+
+        function ejecutarEnfoqueEstrella(grupoEstrella) {
+            enTransicionZoom = true;
+            estrellaEnFoque = grupoEstrella;
+            const idMes = grupoEstrella.userData.idMes;
+
+            document.getElementById('etiqueta-estrella').style.opacity = 0;
+
+            let direccionEstrella = grupoEstrella.position.clone().normalize();
+            posicionObjetivoCamara.copy(grupoEstrella.position).sub(direccionEstrella.multiplyScalar(35)); 
+
+            objetivoFOV = 30; 
+            
+            const botonSi = document.getElementById('btn-si');
+            botonSi.onclick = function() {
+                activarFlashYCarta(idMes);
+            };
+            if (grupo.userData.esFinal) {
+    window.location.href = "museo.html"; // Aquí va el link a tu siguiente página
+    }
+
+        }
+
+        // CONTROL DE FLASH Y ATMÓSFERA ROSA VIVA (ATARDECER MÁGICO)
+     function activarFlashYCarta(idMes) {
+    const interfaz = document.getElementById('interfaz-pregunta');
+    const flash = document.getElementById('capa-flash');
+    const contenedorImg = document.getElementById('contenedor-imagen-mes');
+    const imagen = document.getElementById('imagen-mes');
+
+    interfaz.style.opacity = 0;
+    interfaz.style.pointerEvents = 'none';
+    flash.style.transition = "opacity 0.1s ease";
+    flash.style.opacity = 1;
+
+
+
+    setTimeout(() => {
+        // 1. Cambia el fondo
+        escena.background = new THREE.Color(coloresMeses[idMes]);
+        
+        // 2. Carga la imagen correspondiente al ID
+        imagen.src = rutasImagenes[idMes];
+        
+        // 3. Muestra el contenedor
+        contenedorImg.style.display = 'flex';
+        setTimeout(() => {
+            contenedorImg.style.opacity = '1';
+        }, 50);
+        
+        flash.style.transition = "opacity 2.5s ease";
+        flash.style.opacity = 0;
+    }, 1200); 
+
+    if (!estrellasVisitadas.includes(idMes)) {
+    estrellasVisitadas.push(idMes);
+    }
+
+    // Y al final, después de mostrar la imagen, verificamos si completó las 6:
+    if (estrellasVisitadas.length === 6) {
+    mostrarEstrellaFinal();
+    }
+
+}
+
+        function onWindowResize() { camara.aspect = window.innerWidth / window.innerHeight; camara.updateProjectionMatrix(); renderizador.setSize(window.innerWidth, window.innerHeight); }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            let tiempo = reloj.getElapsedTime();
+
+            halosBrillo.forEach((bunch, index) => {
+                let pulsoLuz = Math.sin(tiempo * 4.0 + index) * 0.25 + 0.65;
+                bunch.principal.material.opacity = pulsoLuz;
+                let pulsoFondo = Math.sin(tiempo * 2.0 + index) * 0.1 + 0.3;
+                bunch.base.material.opacity = pulsoFondo;
+                let escalaPrincipal = 1.35 + Math.sin(tiempo * 4.0 + index) * 0.12;
+                bunch.principal.scale.set(escalaPrincipal, escalaPrincipal, escalaPrincipal);
+            });
+
+            if (listaFugaces.length < maxFugaces && Math.random() < 0.13) { crearNuevaFugaz(); }
+            for (let i = listaFugaces.length - 1; i >= 0; i--) {
+                let f = listaFugaces[i]; f.progreso += 0.06;
+                if (f.progreso >= 1) { escena.remove(f.malla); listaFugaces.splice(i, 1); } 
+                else {
+                    const actualInicio = new THREE.Vector3().lerpVectors(f.inicio, f.fin, f.progreso);
+                    const actualFin = new THREE.Vector3().lerpVectors(f.inicio, f.fin, Math.max(0, f.progreso - 0.15));
+                    f.malla.geometry.setAttribute('position', new THREE.Float32BufferAttribute([actualInicio.x, actualInicio.y, actualInicio.z, actualFin.x, actualFin.y, actualFin.z], 3));
+                    f.malla.geometry.attributes.position.needsUpdate = true;
+                }
+            }
+
+            if (enTransicionZoom && estrellaEnFoque) {
+        camara.position.lerp(estrellaEnFoque.position.clone().add(new THREE.Vector3(0, 0, 50)), 0.05);
+        camara.lookAt(estrellaEnFoque.position);
+        
+        // Esta es la parte crítica:
+       if (camara.position.distanceTo(estrellaEnFoque.position.clone().add(new THREE.Vector3(0, 0, 50))) < 5) {
+    // Usamos la variable global 'interfaz' que definimos arriba
+    document.getElementById('texto-pregunta').innerText = frasesMeses[estrellaEnFoque.userData.idMes];
+    interfaz.style.opacity = 1;
+    interfaz.style.pointerEvents = 'auto';
+}
+    } else {
+                let phi = THREE.MathUtils.degToRad(90 - lat); let theta = THREE.MathUtils.degToRad(lon);
+                camara.target.x = Math.sin(phi) * Math.cos(theta); camara.target.y = Math.cos(phi); camara.target.z = Math.sin(phi) * Math.sin(theta);
+                camara.lookAt(camara.target);
+            }
+
+            if (Math.abs(camara.fov - objetivoFOV) > 0.1) { camara.fov += (objetivoFOV - camara.fov) * 0.05; camara.updateProjectionMatrix(); }
+
+            for (let i = 0; i < estrellasMeses.length; i++) {
+                estrellasMeses[i].lookAt(camara.position);
+            }
+
+            renderizador.render(escena, camara);
+        }
+
+        function crearNuevaFugaz() {
+            let theta = Math.random() * Math.PI * 2; let phi = Math.random() * Math.PI; let r = 450;
+            let pInicio = new THREE.Vector3(r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi));
+            let pFin = new THREE.Vector3().copy(pInicio).add(new THREE.Vector3(-150, -100, (Math.random() - 0.5) * 80));
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([pInicio.x, pInicio.y, pInicio.z, pInicio.x, pInicio.y, pInicio.z], 3));
+            const mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
+            let mallaLineal = new THREE.Line(geo, mat); escena.add(mallaLineal);
+            listaFugaces.push({ malla: mallaLineal, inicio: pInicio, fin: pFin, progreso: 0 });
+        }
+
+        function configurarControlPlaylist() {
+            const audioPrincipal = document.getElementById('musica-principal');
+            audioPrincipal.src = playlistPrincipales[indiceCancionActual];
+            audioPrincipal.onended = function() {
+                indiceCancionActual++; if (indiceCancionActual >= playlistPrincipales.length) { indiceCancionActual = 0; }
+                audioPrincipal.src = playlistPrincipales[indiceCancionActual]; audioPrincipal.volume = 0.65;
+                audioPrincipal.play().catch(e => console.log("Error al pasar de pista:", e));
+            };
+        }
+
+        window.onload = init3D;
+
+        function iniciarViaje() {
+            const audioAmbient = document.getElementById('musica-ambient'); const audioPrincipal = document.getElementById('musica-principal');
+            audioAmbient.volume = 0.12; audioPrincipal.volume = 0.65;
+            audioAmbient.play().catch(e => console.log("Bloqueo de audio ambiental:", e));
+            audioPrincipal.play().catch(e => console.log("Bloqueo de audio principal:", e));
+            document.getElementById('portada').classList.add('ocultar');
+            setTimeout(() => { document.getElementById('portada').style.display = 'none'; }, 1000);
+        }
+
+        function mostrarMensajeMuseo() {
+    const contenedor = document.getElementById('contenedor-imagen-mes');
+    const imagen = document.getElementById('imagen-mes');
+    
+    // Ocultamos la imagen y ponemos el mensaje
+    imagen.style.display = 'none'; 
+    contenedor.innerHTML = `
+        <div style="background: rgba(0,0,0,0.8); padding: 30px; border-radius: 20px; text-align: center; color: white; border: 2px solid #fff;">
+            <h2>¡Lo lograste!</h2>
+            <p style="margin: 20px 0;">Has recorrido nuestro viaje. Aquí tienes el acceso a nuestro museo:</p>
+            <input type="text" value="https://tu-web-museo.com" readonly 
+                   style="width: 100%; padding: 10px; text-align: center; border-radius: 5px; border: none; font-size: 1.2rem;">
+            <p style="margin-top: 15px; font-size: 0.8rem;">Cópialo y pégalo en tu navegador.</p>
+        </div>
+    `;
+    
+    contenedor.style.display = 'flex';
+    contenedor.style.opacity = '1';
+}
+
+
+      function cerrarImagen() {
+    const contenedorImg = document.getElementById('contenedor-imagen-mes');
+    const imagen = document.getElementById('imagen-mes');
+    // 1. Desvanecemos y ocultamos
+    contenedorImg.style.opacity = '0';
+    setTimeout(() => {
+        contenedorImg.style.display = 'none';if (estrellaEnFoque && estrellaEnFoque.userData.idMes === 5) {
+            mostrarMensajeMuseo();
+        }
+    }, 1500);
+
+    interfaz.style.opacity = '0';
+    interfaz.style.pointerEvents = 'none';
+
+    document.getElementById('interfaz-pregunta').style.opacity = '0'; // Oculta el botón/texto
+    document.getElementById('interfaz-pregunta').style.pointerEvents = 'none'; // Desactiva clics
+    // 2. RESEATEO TOTAL (Forzamos los valores a su estado inicial)
+    escena.background = new THREE.Color(0x000000); // Fondo negro
+    enTransicionZoom = false;                     // Libera la cámara
+    estrellaEnFoque = null;                       // Suelta el objeto
+    objetivoFOV = 75;                             // Zoom normal
+    estaArrastrando = false;                      // AÑADIDO: Libera el ratón
+    
+    // 3. Restauramos la posición de la cámara si quedó desplazada
+    // (Asegura que no esté en una posición muy cercana a una estrella)
+    camara.position.set(0, 0, 0); 
+    
+    console.log("Sistema liberado: Control de cámara restaurado.");
+    }
+        function mostrarEstrellaFinal() {
+    const geom = new THREE.SphereGeometry(15, 32, 32);
+    const mat = new THREE.MeshBasicMaterial({color: 0xffff00}); // Color Dorado
+    const estrellaFinal = new THREE.Mesh(geom, mat);
+    estrellaFinal.position.set(0, 0, 0); // Aparece en el centro
+    estrellaFinal.userData = { esFinal: true }; // Marcador especial
+    escena.add(estrellaFinal);
+    estrellasMeses.push(estrellaFinal); // La añadimos al raycaster para que se pueda clickear
+    }
+
+
+    </script>
+</body>
+</html>
